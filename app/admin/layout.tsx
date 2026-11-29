@@ -1,31 +1,22 @@
 import { AppSidebar } from '@/components/layout/app-sidebar'
-import { createClient } from '@/lib/supabase/server'
+import { createClient, requireAuth } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { getMockUser } from '@/lib/mock-auth'
 import { AgentCopilot } from '@/components/agent-copilot'
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  // Wait, layout receives children. Let's do the auth check.
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL === 'https://dummy.supabase.co') {
+  try {
     const mockUser = await getMockUser()
-    if (!mockUser || mockUser.role !== 'admin') redirect('/login')
-  } else {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
-    
-    if (!user) {
-      redirect('/login')
+    if (mockUser && mockUser.role === 'staff') {
+      redirect('/staff')
     }
 
-    const { data: userData } = await supabase
-      .from('app_users')
-      .select('role')
-      .eq('id', user.id)
-      .single()
-
-    if (userData?.role !== 'admin') {
-      redirect('/staff') // Redirect non-admins to their dashboard or login
+    const { role } = await requireAuth(['admin'])
+    if (role !== 'admin') {
+      redirect('/staff')
     }
+  } catch {
+    redirect('/login')
   }
 
   return (

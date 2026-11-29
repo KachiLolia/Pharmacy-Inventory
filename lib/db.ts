@@ -1,0 +1,34 @@
+import { Pool } from 'pg'
+import type { QueryResult, QueryResultRow } from 'pg'
+import * as dotenv from 'dotenv'
+import dns from 'dns'
+
+dotenv.config({ path: '.env.local' })
+
+try {
+  dns.setDefaultResultOrder('ipv4first')
+} catch {}
+
+const connectionString = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __neon_pg_pool: Pool | undefined
+}
+
+export const pool =
+  global.__neon_pg_pool ||
+  new Pool({
+    connectionString,
+    ssl: { rejectUnauthorized: false },
+    max: 10,
+    idleTimeoutMillis: 30000
+  })
+
+if (process.env.NODE_ENV !== 'production') {
+  global.__neon_pg_pool = pool
+}
+
+export async function query<T extends QueryResultRow = any>(text: string, params?: any[]): Promise<QueryResult<T>> {
+  return pool.query<T>(text, params)
+}

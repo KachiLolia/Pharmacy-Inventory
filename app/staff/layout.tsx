@@ -1,29 +1,21 @@
 import { AppSidebar } from '@/components/layout/app-sidebar'
-import { createClient } from '@/lib/supabase/server'
+import { requireAuth } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { getMockUser } from '@/lib/mock-auth'
 
 export default async function StaffLayout({ children }: { children: React.ReactNode }) {
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL === 'https://dummy.supabase.co') {
+  try {
     const mockUser = await getMockUser()
-    if (!mockUser || mockUser.role !== 'staff') redirect('/login')
-  } else {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
-    
-    if (!user) {
-      redirect('/login')
+    if (mockUser && mockUser.role === 'admin') {
+      redirect('/admin')
     }
 
-    const { data: userData } = await supabase
-      .from('app_users')
-      .select('role')
-      .eq('id', user.id)
-      .single()
-
-    if (userData?.role !== 'staff') {
-      redirect('/admin') // Redirect admins to their dashboard if they try to access staff
+    const { role } = await requireAuth(['staff', 'admin'])
+    if (role === 'admin') {
+      redirect('/admin')
     }
+  } catch {
+    redirect('/login')
   }
 
   return (
