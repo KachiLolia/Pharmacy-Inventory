@@ -15,7 +15,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     if (role !== 'admin') {
       redirect('/staff')
     }
-  } catch {
+  } catch (err: any) {
+    if (err?.digest?.startsWith('NEXT_REDIRECT') || err?.message === 'NEXT_REDIRECT') {
+      throw err
+    }
     redirect('/login')
   }
 

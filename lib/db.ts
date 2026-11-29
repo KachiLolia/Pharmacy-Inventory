@@ -19,8 +19,8 @@ declare global {
 export const pool =
   global.__neon_pg_pool ||
   new Pool({
-    connectionString,
-    ssl: { rejectUnauthorized: false },
+    connectionString: connectionString || undefined,
+    ssl: connectionString ? { rejectUnauthorized: false } : false,
     max: 10,
     idleTimeoutMillis: 30000
   })
@@ -30,5 +30,8 @@ if (process.env.NODE_ENV !== 'production') {
 }
 
 export async function query<T extends QueryResultRow = any>(text: string, params?: any[]): Promise<QueryResult<T>> {
+  if (!connectionString) {
+    throw new Error('DATABASE_URL is not configured')
+  }
   return pool.query<T>(text, params)
 }

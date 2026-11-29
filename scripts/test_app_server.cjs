@@ -1,9 +1,15 @@
 const { spawn } = require('child_process');
 const http = require('http');
 
-function get(url) {
+function get(url, headers = {}) {
   return new Promise((resolve, reject) => {
-    http.get(url, (res) => {
+    const parsed = new URL(url);
+    http.get({
+      hostname: parsed.hostname,
+      port: parsed.port,
+      path: parsed.pathname,
+      headers
+    }, (res) => {
       let data = '';
       res.on('data', chunk => data += chunk);
       res.on('end', () => resolve({ statusCode: res.statusCode, headers: res.headers, body: data }));
@@ -42,8 +48,16 @@ async function run() {
     try {
       const authRes = await get('http://127.0.0.1:3005/api/auth/session');
       console.log(`- GET /api/auth/session: HTTP ${authRes.statusCode} (${authRes.body.slice(0, 100)})`);
+
+      // Test protected /admin route with admin cookie
+      const adminRes = await get('http://127.0.0.1:3005/admin', { Cookie: 'mock_role=admin' });
+      console.log(`- GET /admin (with admin cookie): HTTP ${adminRes.statusCode} (body length: ${adminRes.body.length})`);
+
+      // Test protected /admin route without cookie (should redirect to /login)
+      const unauthRes = await get('http://127.0.0.1:3005/admin');
+      console.log(`- GET /admin (without cookie): HTTP ${unauthRes.statusCode} (location: ${unauthRes.headers.location || 'none'})`);
     } catch (e) {
-      console.log(`- GET /api/auth/session error: ${e.message}`);
+      console.log(`- GET /admin error: ${e.message}`);
     }
   }
 

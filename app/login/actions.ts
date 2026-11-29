@@ -13,13 +13,13 @@ export async function login(formData: FormData): Promise<{ error?: string } | vo
     await setMockUser(role)
 
     const supabase = await createClient()
-    const { error } = await supabase.auth.signInWithPassword({
+    const res = await supabase.auth.signInWithPassword({
       email,
       password,
     })
 
-    if (error) {
-      return { error: error.message || 'Invalid email or password' }
+    if ((res as any)?.error) {
+      return { error: (res as any).error.message || 'Invalid email or password' }
     }
 
     redirect(`/${role}`)

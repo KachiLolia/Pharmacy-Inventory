@@ -14,7 +14,10 @@ export default async function StaffLayout({ children }: { children: React.ReactN
     if (role === 'admin') {
       redirect('/admin')
     }
-  } catch {
+  } catch (err: any) {
+    if (err?.digest?.startsWith('NEXT_REDIRECT') || err?.message === 'NEXT_REDIRECT') {
+      throw err
+    }
     redirect('/login')
   }
 
