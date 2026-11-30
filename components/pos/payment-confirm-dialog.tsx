@@ -56,12 +56,17 @@ export function PaymentConfirmDialog({ prescription, drugs, open, onOpenChange }
 
       const result = await confirmPayment(prescription.id, method)
       
+      if (!result.success || result.error) {
+        setError(result.error || 'Failed to confirm payment.')
+        return
+      }
+
       setCompletedPrescription({
         ...prescription,
         status: 'completed',
         payment_method: method,
-        receipt_number: result.receipt_number,
-        confirmed_at: result.confirmed_at
+        receipt_number: result.receipt_number!,
+        confirmed_at: result.confirmed_at!
       })
     } catch (err: any) {
       setError(err.message || 'Failed to confirm payment.')

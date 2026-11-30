@@ -183,35 +183,40 @@ export async function getPrescriptionItems(prescriptionId: string) {
 }
 
 export async function confirmPayment(prescriptionId: string, paymentMethod: 'cash' | 'card' | 'transfer') {
-  await requireAuth(['admin', 'staff'])
-  const supabase = await createClient()
-
-  const { data, error } = await supabase.rpc('confirm_sale', {
-    p_reservation_id: prescriptionId,
-    p_channel: 'pos',
-    p_payment_ref: paymentMethod
-  })
-
-  if (error) {
-    console.error('confirm_sale error:', error)
-    throw new Error(error.message || 'Payment confirmation failed')
-  }
-  if (!data) throw new Error('Failed to confirm payment')
-
-  revalidatePath('/admin/pos')
-  revalidatePath('/staff/pos')
-  revalidatePath('/admin')
-  revalidatePath('/staff')
-  
   try {
-    await evaluateAlerts()
-  } catch {}
-  
-  const { data: saleData } = await supabase.from('prescriptions').select('receipt_number, confirmed_at').eq('id', data).single()
+    await requireAuth(['admin', 'staff'])
+    const supabase = await createClient()
 
-  return { 
-    success: true, 
-    receipt_number: saleData?.receipt_number || data, 
-    confirmed_at: saleData?.confirmed_at || new Date().toISOString() 
+    const { data, error } = await supabase.rpc('confirm_sale', {
+      p_reservation_id: prescriptionId,
+      p_channel: 'pos',
+      p_payment_ref: paymentMethod
+    })
+
+    if (error) {
+      console.error('confirm_sale error:', error)
+      return { success: false, error: error.message || 'Payment confirmation failed' }
+    }
+    if (!data) return { success: false, error: 'Failed to confirm payment' }
+
+    revalidatePath('/admin/pos')
+    revalidatePath('/staff/pos')
+    revalidatePath('/admin')
+    revalidatePath('/staff')
+    
+    try {
+      await evaluateAlerts()
+    } catch {}
+    
+    const { data: saleData } = await supabase.from('prescriptions').select('receipt_number, confirmed_at').eq('id', data).single()
+
+    return { 
+      success: true, 
+      receipt_number: saleData?.receipt_number || data, 
+      confirmed_at: saleData?.confirmed_at || new Date().toISOString() 
+    }
+  } catch (err: any) {
+    console.error('confirmPayment exception:', err)
+    return { success: false, error: err.message || 'Payment confirmation failed' }
   }
 }

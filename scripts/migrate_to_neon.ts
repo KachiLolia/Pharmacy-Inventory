@@ -560,7 +560,7 @@ async function run() {
         ) VALUES (
             'completed',
             v_total_amount,
-            v_method, 
+            v_method::public.payment_method, 
             v_receipt_number,
             v_user_id,
             NOW(),
