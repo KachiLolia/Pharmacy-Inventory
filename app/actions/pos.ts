@@ -78,7 +78,7 @@ export async function calculateFEFOAllocation(cartItems: CartItem[]): Promise<FE
 }
 
 export async function createPrescription(cartItems: CartItem[]) {
-  await requireAuth(['admin', 'staff'])
+  const { user, role } = await requireAuth(['admin', 'staff'])
   const supabase = await createClient()
 
   const rpcItems = cartItems.map(item => ({
@@ -90,6 +90,16 @@ export async function createPrescription(cartItems: CartItem[]) {
   
   if (error) throw new Error(error.message)
   if (!data) throw new Error('Failed to create prescription')
+
+  const creatorRole = role === 'admin' ? 'Admin' : 'Staff'
+  try {
+    await supabase.from('stock_reservations').update({
+      created_by: user.id,
+      created_by_role: creatorRole
+    }).eq('id', data)
+  } catch (e) {
+    console.warn('Failed to update reservation creator:', e)
+  }
 
   revalidatePath('/admin/pos')
   revalidatePath('/staff/pos')
@@ -108,7 +118,7 @@ export async function cancelPrescription(prescriptionId: string) {
   return { success: true }
 }
 
-export async function getPendingPrescriptions() {
+export async function getPendingPrescriptions(fallbackRole?: 'Admin' | 'Staff') {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('stock_reservations')
@@ -119,14 +129,16 @@ export async function getPendingPrescriptions() {
 
   if (error) throw new Error(error.message)
   
-  return data.map((res: any) => {
-    const total_amount = res.stock_reservation_items.reduce((sum: number, item: any) => sum + (item.quantity * item.unit_price), 0)
+  return (data || []).map((res: any) => {
+    const total_amount = res.stock_reservation_items
+      ? res.stock_reservation_items.reduce((sum: number, item: any) => sum + (item.quantity * item.unit_price), 0)
+      : 0
     return {
       id: res.id,
       status: res.status,
       created_at: res.created_at,
       total_amount,
-      created_by: 'Staff'
+      created_by: res.created_by_role || fallbackRole || 'Admin'
     }
   })
 }
@@ -180,7 +192,10 @@ export async function confirmPayment(prescriptionId: string, paymentMethod: 'cas
     p_payment_ref: paymentMethod
   })
 
-  if (error) throw new Error(error.message)
+  if (error) {
+    console.error('confirm_sale error:', error)
+    throw new Error(error.message || 'Payment confirmation failed')
+  }
   if (!data) throw new Error('Failed to confirm payment')
 
   revalidatePath('/admin/pos')
@@ -188,11 +203,15 @@ export async function confirmPayment(prescriptionId: string, paymentMethod: 'cas
   revalidatePath('/admin')
   revalidatePath('/staff')
   
-  await evaluateAlerts()
+  try {
+    await evaluateAlerts()
+  } catch {}
   
-  // Actually we need to fetch the newly created prescription to get the receipt number if needed,
-  // since confirm_sale returns the prescription_id now.
   const { data: saleData } = await supabase.from('prescriptions').select('receipt_number, confirmed_at').eq('id', data).single()
 
-  return { success: true, receipt_number: saleData?.receipt_number || data, confirmed_at: saleData?.confirmed_at || new Date().toISOString() }
+  return { 
+    success: true, 
+    receipt_number: saleData?.receipt_number || data, 
+    confirmed_at: saleData?.confirmed_at || new Date().toISOString() 
+  }
 }

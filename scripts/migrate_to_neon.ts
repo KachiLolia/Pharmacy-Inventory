@@ -280,7 +280,9 @@ async function run() {
         source TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'pending',
         expires_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW() + INTERVAL '30 minutes',
-        created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+        created_by UUID,
+        created_by_role TEXT
     );
 
     CREATE TABLE IF NOT EXISTS public.stock_reservation_items (
@@ -473,6 +475,117 @@ async function run() {
             'receipt_number', v_receipt_number,
             'confirmed_at', v_confirmed_at
         );
+    END;
+    $$;
+
+    CREATE OR REPLACE FUNCTION public.confirm_sale(
+        p_reservation_id UUID, 
+        p_channel TEXT, 
+        p_payment_ref TEXT
+    )
+    RETURNS UUID
+    LANGUAGE plpgsql
+    SECURITY DEFINER
+    SET search_path = public, pg_temp
+    AS $$
+    DECLARE
+        v_reservation RECORD;
+        v_item RECORD;
+        v_prescription_id UUID;
+        v_total_amount DECIMAL(10,2) := 0;
+        v_receipt_number TEXT;
+        v_user_id UUID;
+        v_method TEXT;
+    BEGIN
+        IF p_payment_ref IS NOT NULL AND p_payment_ref NOT IN ('cash', 'card', 'transfer') THEN
+            SELECT id INTO v_prescription_id FROM public.prescriptions WHERE payment_reference = p_payment_ref LIMIT 1;
+            IF FOUND THEN
+                RETURN v_prescription_id;
+            END IF;
+        END IF;
+
+        IF p_payment_ref IN ('cash', 'card', 'transfer') THEN
+            v_method := p_payment_ref;
+        ELSIF p_channel = 'pos' THEN
+            v_method := COALESCE(p_payment_ref, 'cash');
+        ELSE
+            v_method := 'transfer';
+        END IF;
+
+        SELECT * INTO v_reservation 
+        FROM public.stock_reservations 
+        WHERE id = p_reservation_id 
+        FOR UPDATE;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Reservation not found';
+        END IF;
+
+        IF v_reservation.status != 'pending' THEN
+            SELECT id INTO v_prescription_id FROM public.prescriptions WHERE payment_reference = p_reservation_id::text LIMIT 1;
+            IF FOUND THEN
+                RETURN v_prescription_id;
+            END IF;
+            RAISE EXCEPTION 'Reservation is no longer pending (current status: %)', v_reservation.status;
+        END IF;
+
+        FOR v_item IN SELECT * FROM public.stock_reservation_items WHERE reservation_id = p_reservation_id
+        LOOP
+            UPDATE public.batches
+            SET 
+                quantity_remaining = quantity_remaining - v_item.quantity,
+                reserved_quantity = GREATEST(0, reserved_quantity - v_item.quantity)
+            WHERE id = v_item.batch_id;
+            
+            v_total_amount := v_total_amount + (v_item.quantity * v_item.unit_price);
+        END LOOP;
+
+        v_user_id := COALESCE(
+            v_reservation.created_by,
+            (SELECT id FROM public.app_users WHERE role = 'admin' LIMIT 1),
+            'b8e1e0c8-7201-43c1-8c34-04cb732fa434'::UUID
+        );
+
+        v_receipt_number := 'RCPT-' || (extract(epoch from now())::bigint)::text || '-' || floor(random() * 1000)::text;
+        
+        INSERT INTO public.prescriptions (
+            status, 
+            total_amount, 
+            payment_method, 
+            receipt_number, 
+            created_by,
+            created_at, 
+            confirmed_at,
+            payment_reference
+        ) VALUES (
+            'completed',
+            v_total_amount,
+            v_method, 
+            v_receipt_number,
+            v_user_id,
+            NOW(),
+            NOW(),
+            COALESCE(p_payment_ref, p_reservation_id::text)
+        ) RETURNING id INTO v_prescription_id;
+
+        INSERT INTO public.prescription_items (
+            prescription_id, drug_id, batch_id, quantity, unit_price, subtotal
+        )
+        SELECT 
+            v_prescription_id, 
+            drug_id, 
+            batch_id, 
+            quantity, 
+            unit_price, 
+            (quantity * unit_price)
+        FROM public.stock_reservation_items
+        WHERE reservation_id = p_reservation_id;
+
+        UPDATE public.stock_reservations
+        SET status = 'confirmed'
+        WHERE id = p_reservation_id;
+
+        RETURN v_prescription_id;
     END;
     $$;
 

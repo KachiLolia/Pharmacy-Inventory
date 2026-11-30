@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 
 export default async function POSPage() {
   const drugs = await getDrugs(false) // exclude inactive
-  const pendingPrescriptions = await getPendingPrescriptions()
+  const pendingPrescriptions = await getPendingPrescriptions('Staff')
 
   return (
     <div className="space-y-8">
