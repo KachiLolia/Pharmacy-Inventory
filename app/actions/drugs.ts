@@ -3,6 +3,7 @@
 import { createClient, requireAuth } from '@/lib/supabase/server'
 import { type Drug } from '@/lib/types'
 import { revalidatePath } from 'next/cache'
+import { restockDrug } from './batches'
 
 export type DrugWithStock = Drug & { 
   current_stock: number; 
@@ -10,6 +11,15 @@ export type DrugWithStock = Drug & {
   has_low_stock: boolean;
   has_near_expiry: boolean;
   has_expired: boolean;
+}
+
+export type InitialBatchData = {
+  batch_number?: string
+  quantity_received: number
+  cost_price_per_unit: number
+  selling_price_per_unit: number
+  manufacturing_date?: string
+  expiry_date: string
 }
 
 export async function getDrugs(includeInactive = false): Promise<DrugWithStock[]> {
@@ -46,21 +56,40 @@ export async function getDrugs(includeInactive = false): Promise<DrugWithStock[]
   })
 }
 
-export async function createOrUpdateDrug(data: Partial<Drug>) {
-  await requireAuth(['admin'])
+export async function createOrUpdateDrug(data: Partial<Drug>, initialBatch?: InitialBatchData) {
+  const { user } = await requireAuth(['admin'])
   const supabase = await createClient()
   
-  if (data.id) {
-    const { error } = await supabase.from('drugs').update(data).eq('id', data.id)
+  let drugId = data.id
+  if (drugId) {
+    const { error } = await supabase.from('drugs').update(data).eq('id', drugId)
     if (error) throw new Error(error.message)
   } else {
-    const { error } = await supabase.from('drugs').insert([data])
+    drugId = crypto.randomUUID()
+    const { error } = await supabase.from('drugs').insert([{ ...data, id: drugId }])
     if (error) throw new Error(error.message)
+  }
+
+  // If initial batch information is provided when adding a new drug
+  if (!data.id && initialBatch && initialBatch.quantity_received > 0 && initialBatch.expiry_date) {
+    try {
+      await restockDrug({
+        drug_id: drugId,
+        batch_number: initialBatch.batch_number?.trim() || undefined,
+        quantity_received: initialBatch.quantity_received,
+        cost_price_per_unit: initialBatch.cost_price_per_unit || 0,
+        selling_price_per_unit: initialBatch.selling_price_per_unit || 0,
+        manufacturing_date: initialBatch.manufacturing_date || undefined,
+        expiry_date: initialBatch.expiry_date
+      })
+    } catch (batchErr) {
+      console.error('Failed to create initial batch for drug:', batchErr)
+    }
   }
   
   revalidatePath('/admin/drugs')
   revalidatePath('/staff/drugs')
-  return { success: true }
+  return { success: true, drug_id: drugId }
 }
 
 export async function toggleDrugStatus(id: string, isActive: boolean) {

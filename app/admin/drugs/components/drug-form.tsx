@@ -8,8 +8,8 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { createOrUpdateDrug } from '@/app/actions/drugs'
-import type {  Drug  } from '@/lib/types'
-import { Loader2 } from 'lucide-react'
+import type { Drug } from '@/lib/types'
+import { Loader2, PackagePlus } from 'lucide-react'
 
 export function DrugFormDialog({ children, drug }: { children: React.ReactNode, drug?: Drug }) {
   const [open, setOpen] = useState(false)
@@ -27,6 +27,15 @@ export function DrugFormDialog({ children, drug }: { children: React.ReactNode, 
   const [lowStock, setLowStock] = useState(drug?.low_stock_threshold?.toString() || '50')
   const [expiryWarning, setExpiryWarning] = useState(drug?.expiry_warning_days?.toString() || '90')
 
+  // Initial Batch State (for new drugs)
+  const [hasInitialBatch, setHasInitialBatch] = useState(true)
+  const [initialQuantity, setInitialQuantity] = useState('')
+  const [initialCostPrice, setInitialCostPrice] = useState('')
+  const [initialSellingPrice, setInitialSellingPrice] = useState('')
+  const [initialBatchNumber, setInitialBatchNumber] = useState('')
+  const [initialManufacturingDate, setInitialManufacturingDate] = useState('')
+  const [initialExpiryDate, setInitialExpiryDate] = useState('')
+
   const isCountable = form === 'tablet' || form === 'capsule'
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -34,6 +43,15 @@ export function DrugFormDialog({ children, drug }: { children: React.ReactNode, 
     setLoading(true)
     
     try {
+      const initialBatch = (!drug && hasInitialBatch && initialQuantity && parseInt(initialQuantity) > 0) ? {
+        batch_number: initialBatchNumber || undefined,
+        quantity_received: parseInt(initialQuantity),
+        cost_price_per_unit: parseFloat(initialCostPrice) || 0,
+        selling_price_per_unit: parseFloat(initialSellingPrice) || 0,
+        manufacturing_date: initialManufacturingDate || undefined,
+        expiry_date: initialExpiryDate
+      } : undefined
+
       await createOrUpdateDrug({
         id: drug?.id,
         name,
@@ -47,8 +65,18 @@ export function DrugFormDialog({ children, drug }: { children: React.ReactNode, 
         low_stock_threshold: lowStock ? parseInt(lowStock) : undefined,
         expiry_warning_days: expiryWarning ? parseInt(expiryWarning) : undefined,
         is_active: isActive
-      })
+      }, initialBatch)
+
       setOpen(false)
+      if (!drug) {
+        // Reset new drug initial batch fields
+        setInitialQuantity('')
+        setInitialCostPrice('')
+        setInitialSellingPrice('')
+        setInitialBatchNumber('')
+        setInitialManufacturingDate('')
+        setInitialExpiryDate('')
+      }
     } catch (err) {
       console.error(err)
       alert("Failed to save drug")
@@ -165,6 +193,122 @@ export function DrugFormDialog({ children, drug }: { children: React.ReactNode, 
               These set the thresholds for when this specific drug will trigger low stock or expiring soon alerts.
             </p>
           </div>
+
+          {!drug && (
+            <div className="space-y-4 pt-4 border-t">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <PackagePlus className="w-5 h-5 text-emerald-600" />
+                  <span className="text-sm font-semibold text-foreground">Initial Inventory Batch</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground">{hasInitialBatch ? 'Add batch stock now' : 'Skip for now'}</span>
+                  <Switch checked={hasInitialBatch} onCheckedChange={setHasInitialBatch} />
+                </div>
+              </div>
+
+              {hasInitialBatch && (
+                <div className="space-y-4 bg-emerald-50/50 dark:bg-emerald-950/20 p-4 rounded-xl border border-emerald-200/60 dark:border-emerald-800/40">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2 col-span-2 sm:col-span-1">
+                      <Label htmlFor="initialBatchNo">Batch Number</Label>
+                      <Input
+                        id="initialBatchNo"
+                        value={initialBatchNumber}
+                        onChange={e => setInitialBatchNumber(e.target.value)}
+                        placeholder="e.g. BATCH-001"
+                        className="bg-background"
+                      />
+                    </div>
+                    <div className="space-y-2 col-span-2 sm:col-span-1">
+                      <Label htmlFor="initialQuantity">
+                        Initial Quantity <span className="text-destructive">*</span>
+                      </Label>
+                      <Input
+                        id="initialQuantity"
+                        type="number"
+                        min="1"
+                        required={hasInitialBatch}
+                        value={initialQuantity}
+                        onChange={e => setInitialQuantity(e.target.value)}
+                        placeholder="Total units in stock"
+                        className="bg-background"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2 col-span-2 sm:col-span-1">
+                      <Label htmlFor="initialCostPrice">
+                        Cost Price (Per Unit) <span className="text-destructive">*</span>
+                      </Label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">₦</span>
+                        <Input
+                          id="initialCostPrice"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          required={hasInitialBatch}
+                          value={initialCostPrice}
+                          onChange={e => setInitialCostPrice(e.target.value)}
+                          className="pl-7 bg-background"
+                          placeholder="0.00"
+                        />
+                      </div>
+                    </div>
+                    <div className="space-y-2 col-span-2 sm:col-span-1">
+                      <Label htmlFor="initialSellingPrice">
+                        Selling Price (Per Unit) <span className="text-destructive">*</span>
+                      </Label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">₦</span>
+                        <Input
+                          id="initialSellingPrice"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          required={hasInitialBatch}
+                          value={initialSellingPrice}
+                          onChange={e => setInitialSellingPrice(e.target.value)}
+                          className="pl-7 bg-background"
+                          placeholder="0.00"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2 col-span-2 sm:col-span-1">
+                      <Label htmlFor="initialMfgDate">Manufacturing Date</Label>
+                      <Input
+                        id="initialMfgDate"
+                        type="date"
+                        max={new Date().toISOString().split('T')[0]}
+                        value={initialManufacturingDate}
+                        onChange={e => setInitialManufacturingDate(e.target.value)}
+                        className="bg-background"
+                      />
+                    </div>
+                    <div className="space-y-2 col-span-2 sm:col-span-1">
+                      <Label htmlFor="initialExpDate">
+                        Expiry Date <span className="text-destructive">*</span>
+                      </Label>
+                      <Input
+                        id="initialExpDate"
+                        type="date"
+                        min={new Date().toISOString().split('T')[0]}
+                        required={hasInitialBatch}
+                        value={initialExpiryDate}
+                        onChange={e => setInitialExpiryDate(e.target.value)}
+                        className="bg-background"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {drug && (
             <div className="flex items-center justify-between p-4 border rounded-xl bg-destructive/5 border-destructive/10">
