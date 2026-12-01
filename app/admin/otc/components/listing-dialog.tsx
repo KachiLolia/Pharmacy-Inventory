@@ -219,12 +219,17 @@ export function ListingDialog({ drug, listing }: { drug: DrugWithListing, listin
       setLoading(true)
       setErrorMsg(null)
 
-      await upsertOTCListing(drug.id, {
+      const res = await upsertOTCListing(drug.id, {
         listed,
         price_override: priceOverride ? parseFloat(priceOverride) : null,
         description_override: descriptionOverride || null,
         images: images,
       })
+
+      if (!res?.success) {
+        setErrorMsg(res?.error || "Failed to update listing")
+        return
+      }
 
       setOpen(false)
     } catch (error: any) {

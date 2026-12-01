@@ -236,6 +236,18 @@ export class QueryBuilder<T = any> implements PromiseLike<{ data: T | null; erro
     return { text: sql, params: this._params }
   }
 
+  private serializeValue(col: string, val: any) {
+    if (val === null || val === undefined || val instanceof Date) return val
+    if (Array.isArray(val)) {
+      const jsonbArrayCols = ['line_items', 'chat_history']
+      return jsonbArrayCols.includes(col) ? JSON.stringify(val) : val
+    }
+    if (typeof val === 'object') {
+      return JSON.stringify(val)
+    }
+    return val
+  }
+
   private buildInsertSql(): { text: string; params: any[] } {
     const table = `public.${this._table}`
     const rows = Array.isArray(this._insertPayload) ? this._insertPayload : [this._insertPayload]
@@ -249,11 +261,7 @@ export class QueryBuilder<T = any> implements PromiseLike<{ data: T | null; erro
 
     for (const row of rows) {
       const rowPlaceholders = columns.map(col => {
-        let val = row[col]
-        if (typeof val === 'object' && val !== null && !(val instanceof Date)) {
-          val = JSON.stringify(val)
-        }
-        params.push(val)
+        params.push(this.serializeValue(col, row[col]))
         return `$${params.length}`
       })
       valuesList.push(`(${rowPlaceholders.join(', ')})`)
@@ -263,7 +271,7 @@ export class QueryBuilder<T = any> implements PromiseLike<{ data: T | null; erro
     
     // Check if table has a primary key or conflict target
     if (this._table === 'otc_listings') {
-      sql += ` ON CONFLICT (drug_id) DO UPDATE SET listed = EXCLUDED.listed, description_override = EXCLUDED.description_override, price_override = EXCLUDED.price_override, updated_at = NOW()`
+      sql += ` ON CONFLICT (drug_id) DO UPDATE SET listed = EXCLUDED.listed, images = EXCLUDED.images, description_override = EXCLUDED.description_override, price_override = EXCLUDED.price_override, updated_at = NOW()`
     } else if (this._table === 'storefront_settings' || this._table === 'system_settings') {
       sql += ` ON CONFLICT (id) DO NOTHING`
     } else if (this._table === 'whatsapp_sessions') {
@@ -281,11 +289,7 @@ export class QueryBuilder<T = any> implements PromiseLike<{ data: T | null; erro
     let offset = params.length
 
     for (const [key, rawVal] of Object.entries(this._updatePayload || {})) {
-      let val = rawVal
-      if (typeof val === 'object' && val !== null && !(val instanceof Date)) {
-        val = JSON.stringify(val)
-      }
-      params.push(val)
+      params.push(this.serializeValue(key, rawVal))
       offset++
       updates.push(`${key} = $${offset}`)
     }

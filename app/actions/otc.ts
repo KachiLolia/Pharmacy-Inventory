@@ -112,33 +112,39 @@ export async function getOTCListings(): Promise<DrugWithListing[]> {
   })
 }
 
-export async function upsertOTCListing(drugId: string, updates: Partial<OTCListing>) {
-  const supabase = await createClient()
-  
-  // Try to find existing
-  const { data: existing } = await supabase
-    .from('otc_listings')
-    .select('id')
-    .eq('drug_id', drugId)
-    .single()
+export async function upsertOTCListing(drugId: string, updates: Partial<OTCListing>): Promise<{ success: boolean; error?: string }> {
+  try {
+    const supabase = await createClient()
 
-  if (existing) {
-    const { error } = await supabase
+    // Try to find existing
+    const { data: existing } = await supabase
       .from('otc_listings')
-      .update({
-        ...updates,
-        updated_at: new Date().toISOString()
-      })
+      .select('id')
       .eq('drug_id', drugId)
-    if (error) throw new Error(error.message)
-  } else {
-    const { error } = await supabase
-      .from('otc_listings')
-      .insert({ drug_id: drugId, ...updates })
-    if (error) throw new Error(error.message)
-  }
+      .single()
 
-  revalidatePath('/admin/otc')
+    if (existing) {
+      const { error } = await supabase
+        .from('otc_listings')
+        .update({
+          ...updates,
+          updated_at: new Date().toISOString()
+        })
+        .eq('drug_id', drugId)
+      if (error) return { success: false, error: error.message }
+    } else {
+      const { error } = await supabase
+        .from('otc_listings')
+        .insert({ drug_id: drugId, ...updates })
+      if (error) return { success: false, error: error.message }
+    }
+
+    revalidatePath('/admin/otc')
+    return { success: true }
+  } catch (err: any) {
+    console.error('upsertOTCListing error:', err)
+    return { success: false, error: err.message || 'Failed to update listing' }
+  }
 }
 
 export async function toggleListing(drugId: string, listed: boolean) {
