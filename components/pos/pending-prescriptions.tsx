@@ -69,7 +69,7 @@ export function PendingPrescriptions({ prescriptions, drugs }: { prescriptions: 
                     {p.id.toUpperCase()}
                   </TableCell>
                   <TableCell className="font-bold">
-                    ₦{p.total_amount.toFixed(2)}
+                    ₦{Number(p.total_amount || 0).toFixed(2)}
                   </TableCell>
                   <TableCell className="text-sm">
                     {p.created_by}

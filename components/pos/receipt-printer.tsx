@@ -77,7 +77,7 @@ export function ReceiptPrinter({ prescription, items, drugs, visible = false }: 
                     ) : null}
                   </td>
                   <td className="py-1 text-center align-top">{item.quantity}</td>
-                  <td className="py-1 text-right align-top">₦{item.subtotal.toFixed(2)}</td>
+                  <td className="py-1 text-right align-top">₦{Number(item.subtotal ?? (Number(item.quantity || 0) * Number(item.unit_price || 0))).toFixed(2)}</td>
                 </tr>
               )
             })}
@@ -86,20 +86,20 @@ export function ReceiptPrinter({ prescription, items, drugs, visible = false }: 
       </div>
 
       <div className="border-b border-black border-dashed pb-2 mb-2 space-y-1">
-        <div className={`flex justify-between font-bold ${prescription.refunded_amount ? 'text-xs text-gray-600 font-normal' : 'text-sm'}`}>
-          <span>{prescription.refunded_amount ? 'ORIGINAL TOTAL' : 'TOTAL'}</span>
-          <span>₦{prescription.total_amount.toFixed(2)}</span>
+        <div className={`flex justify-between font-bold ${Number(prescription.refunded_amount || 0) > 0 ? 'text-xs text-gray-600 font-normal' : 'text-sm'}`}>
+          <span>{Number(prescription.refunded_amount || 0) > 0 ? 'ORIGINAL TOTAL' : 'TOTAL'}</span>
+          <span>₦{Number(prescription.total_amount || 0).toFixed(2)}</span>
         </div>
         
-        {!!prescription.refunded_amount && (
+        {Number(prescription.refunded_amount || 0) > 0 && (
           <>
             <div className="flex justify-between font-normal text-xs text-gray-600">
               <span>REFUND AMOUNT</span>
-              <span>-₦{prescription.refunded_amount.toFixed(2)}</span>
+              <span>-₦{Number(prescription.refunded_amount || 0).toFixed(2)}</span>
             </div>
             <div className="flex justify-between font-bold text-sm">
               <span>NET TOTAL</span>
-              <span>₦{(prescription.total_amount - prescription.refunded_amount).toFixed(2)}</span>
+              <span>₦{(Number(prescription.total_amount || 0) - Number(prescription.refunded_amount || 0)).toFixed(2)}</span>
             </div>
           </>
         )}

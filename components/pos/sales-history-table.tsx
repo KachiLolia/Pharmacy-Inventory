@@ -20,7 +20,7 @@ interface SalesHistoryTableProps {
   isAdmin?: boolean
 }
 
-export function SalesHistoryTable({ sales, drugs, isAdmin = false }: SalesHistoryTableProps) {
+export function SalesHistoryTable({ sales = [], drugs = [], isAdmin = false }: SalesHistoryTableProps) {
   const [selectedSale, setSelectedSale] = useState<Prescription | null>(null)
   const [refundSale, setRefundSale] = useState<Prescription | null>(null)
   const [items, setItems] = useState<PrescriptionItem[]>([])
@@ -61,11 +61,11 @@ export function SalesHistoryTable({ sales, drugs, isAdmin = false }: SalesHistor
   const [endDate, setEndDate] = useState<string>('')
   const [searchQuery, setSearchQuery] = useState('')
 
-  const filteredSales = sales.filter(sale => {
+  const filteredSales = (sales || []).filter(sale => {
     if (searchQuery) {
       const query = searchQuery.toLowerCase()
       const matchesReceipt = sale.receipt_number?.toLowerCase().includes(query)
-      const matchesAmount = sale.total_amount.toString().includes(query)
+      const matchesAmount = String(sale.total_amount ?? '').includes(query)
       const matchesMethod = sale.payment_method?.toLowerCase().includes(query)
       if (!matchesReceipt && !matchesAmount && !matchesMethod) return false
     }
@@ -95,7 +95,7 @@ export function SalesHistoryTable({ sales, drugs, isAdmin = false }: SalesHistor
       s.receipt_number || 'N/A',
       s.payment_method === 'online' ? 'Online Store' : s.created_by,
       s.payment_method === 'online' ? 'Online' : (s.payment_method || 'N/A'),
-      s.total_amount.toFixed(2)
+      Number(s.total_amount || 0).toFixed(2)
     ])
     
     const csvContent = [headers.join(","), ...rows.map(r => r.join(","))].join("\n")
@@ -215,7 +215,7 @@ export function SalesHistoryTable({ sales, drugs, isAdmin = false }: SalesHistor
                           {sale.payment_method || 'N/A'}
                         </TableCell>
                         <TableCell className="text-right font-bold">
-                          ₦{sale.total_amount.toFixed(2)}
+                          ₦{Number(sale.total_amount || 0).toFixed(2)}
                         </TableCell>
                         <TableCell className="text-right space-x-2">
                           <Button 
@@ -248,7 +248,7 @@ export function SalesHistoryTable({ sales, drugs, isAdmin = false }: SalesHistor
                   <div key={sale.id} className="border rounded-xl p-4 bg-card shadow-sm space-y-3">
                     <div className="flex justify-between items-start gap-2">
                       <div>
-                        <div className="font-bold text-lg text-primary">₦{sale.total_amount.toFixed(2)}</div>
+                        <div className="font-bold text-lg text-primary">₦{Number(sale.total_amount || 0).toFixed(2)}</div>
                         <div className="text-xs text-muted-foreground mt-1">
                           {new Date(sale.confirmed_at || sale.created_at).toLocaleString()}
                         </div>

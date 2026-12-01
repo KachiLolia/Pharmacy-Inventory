@@ -157,7 +157,11 @@ export async function getCompletedPrescriptions(isAdmin: boolean = false) {
   const { data, error } = await query
 
   if (error) throw new Error(error.message)
-  return data
+  return (data || []).map((row: any) => ({
+    ...row,
+    total_amount: Number(row.total_amount || 0),
+    refunded_amount: Number(row.refunded_amount || 0),
+  }))
 }
 
 export async function getPrescriptionItems(prescriptionId: string) {
@@ -170,7 +174,18 @@ export async function getPrescriptionItems(prescriptionId: string) {
     .eq('reservation_id', prescriptionId)
 
   if (resData && resData.length > 0) {
-    return resData.map((item: any) => ({ ...item, prescription_id: item.reservation_id }))
+    return resData.map((item: any) => {
+      const qty = Number(item.quantity || 0)
+      const unitPrice = Number(item.unit_price || 0)
+      return {
+        ...item,
+        prescription_id: item.reservation_id,
+        quantity: qty,
+        unit_price: unitPrice,
+        subtotal: Number(item.subtotal ?? qty * unitPrice),
+        refunded_quantity: Number(item.refunded_quantity || 0),
+      }
+    })
   }
 
   const { data, error } = await supabase
@@ -179,7 +194,17 @@ export async function getPrescriptionItems(prescriptionId: string) {
     .eq('prescription_id', prescriptionId)
 
   if (error) throw new Error(error.message)
-  return data
+  return (data || []).map((item: any) => {
+    const qty = Number(item.quantity || 0)
+    const unitPrice = Number(item.unit_price || 0)
+    return {
+      ...item,
+      quantity: qty,
+      unit_price: unitPrice,
+      subtotal: Number(item.subtotal ?? qty * unitPrice),
+      refunded_quantity: Number(item.refunded_quantity || 0),
+    }
+  })
 }
 
 export async function confirmPayment(prescriptionId: string, paymentMethod: 'cash' | 'card' | 'transfer') {

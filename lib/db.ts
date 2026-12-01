@@ -1,9 +1,13 @@
-import { Pool } from 'pg'
+import { Pool, types } from 'pg'
 import type { QueryResult, QueryResultRow } from 'pg'
 import * as dotenv from 'dotenv'
 import dns from 'dns'
 
 dotenv.config({ path: '.env.local' })
+
+// Parse PostgreSQL NUMERIC/DECIMAL (1700) and BIGINT (20) as JS numbers
+types.setTypeParser(1700, (val) => (val === null ? null : parseFloat(val)))
+types.setTypeParser(20, (val) => (val === null ? null : parseInt(val, 10)))
 
 try {
   dns.setDefaultResultOrder('ipv4first')

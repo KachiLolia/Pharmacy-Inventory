@@ -87,7 +87,7 @@ export function PaymentConfirmDialog({ prescription, drugs, open, onOpenChange }
             <DialogHeader>
               <DialogTitle>Confirm Payment</DialogTitle>
               <DialogDescription>
-                Select the payment method used to collect <strong className="text-foreground">₦{prescription.total_amount.toFixed(2)}</strong>.
+                Select the payment method used to collect <strong className="text-foreground">₦{Number(prescription.total_amount || 0).toFixed(2)}</strong>.
               </DialogDescription>
             </DialogHeader>
 

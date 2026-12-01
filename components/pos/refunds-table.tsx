@@ -69,7 +69,7 @@ export function RefundsTable({ logs, prescriptions }: RefundsTableProps) {
                       )}
                     </TableCell>
                     <TableCell className="text-right font-bold text-destructive">
-                      ₦{log.amount.toFixed(2)}
+                      ₦{Number(log.amount || 0).toFixed(2)}
                     </TableCell>
                   </TableRow>
                 )

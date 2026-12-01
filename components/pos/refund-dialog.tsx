@@ -116,7 +116,7 @@ export function RefundDialog({ prescription, items, drugs, open, onOpenChange, o
                     <TableRow key={item.id}>
                       <TableCell>
                         <div className="font-medium">{drug ? `${drug.name} ${drug.dose}` : 'Unknown Item'}</div>
-                        <div className="text-xs text-muted-foreground">₦{item.unit_price.toFixed(2)} each</div>
+                        <div className="text-xs text-muted-foreground">₦{Number(item.unit_price || 0).toFixed(2)} each</div>
                       </TableCell>
                       <TableCell className="text-center">{item.quantity}</TableCell>
                       <TableCell className="text-center">
